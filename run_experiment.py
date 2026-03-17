@@ -22,7 +22,7 @@ import json
 import time as time_module
 from datetime import datetime
 from config import (DB_PATH, START_LOCATION, START_LAT, START_LNG,
-                    SAMPLE_SIZE, REMOVE_STEP, OSRM_BASE_URL,
+                    SAMPLE_SIZE, KEEP_PERCENTAGES, OSRM_BASE_URL,
                     TARGET_LOCATIONS, MAILIAO_BBOX)
 
 # 中文字型
@@ -38,7 +38,9 @@ DIESEL_PRICE = 32.0      # 柴油價格 TWD/L
 WORK_DAYS_PER_YEAR = 312 # 每年清運天數 (6天/週)
 
 NUM_TRIALS = 100
-SCENARIOS = list(range(SAMPLE_SIZE, 0, -REMOVE_STEP))  # [50, 40, 30, 20, 10]
+# 百分比情境: 保留 100%, 90%, 80%, ..., 10% 的清運地點
+SCENARIOS = [int(SAMPLE_SIZE * p / 100) for p in KEEP_PERCENTAGES]
+# 例: SAMPLE_SIZE=50 → [50, 45, 40, 35, 30, 25, 20, 15, 10, 5]
 
 
 # ============================================================
@@ -241,13 +243,15 @@ def make_first_trial_charts(first_trial):
     times = [r['total_time_minutes'] for r in first_trial]
     dists = [r['total_distance_km'] for r in first_trial]
 
-    colors = ['#e74c3c', '#e67e22', '#f1c40f', '#2ecc71', '#3498db']
+    cmap = plt.colormaps.get_cmap('RdYlGn').resampled(len(nums))
+    colors = [cmap(i) for i in range(len(nums))]
 
     # --- 時間長條圖 ---
-    fig1, ax = plt.subplots(figsize=(8, 5))
+    fig1, ax = plt.subplots(figsize=(10, 5))
     bars = ax.bar(range(len(nums)), times, color=colors, edgecolor='white', linewidth=1.5)
     ax.set_xticks(range(len(nums)))
-    ax.set_xticklabels([f'{n} 個地點' for n in nums], fontsize=11)
+    pct_labels = [f'{p}%\n({n}個)' for p, n in zip(KEEP_PERCENTAGES, nums)]
+    ax.set_xticklabels(pct_labels, fontsize=9)
     ax.set_ylabel('總行程時間 (分鐘)', fontsize=12)
     ax.set_title('第一次模擬：不同清運地點數量的行程時間', fontsize=13, fontweight='bold')
     for bar, t in zip(bars, times):
@@ -314,15 +318,17 @@ def make_100trials_charts(all_trials):
     dist_means = [np.mean(scenario_dists[s]) for s in SCENARIOS]
     dist_stds = [np.std(scenario_dists[s]) for s in SCENARIOS]
 
-    colors = ['#e74c3c', '#e67e22', '#f1c40f', '#2ecc71', '#3498db']
+    cmap = plt.colormaps.get_cmap('RdYlGn').resampled(len(SCENARIOS))
+    colors = [cmap(i) for i in range(len(SCENARIOS))]
 
     # --- 平均時間 + 誤差棒 ---
-    fig1, ax = plt.subplots(figsize=(8, 5))
-    bars = ax.bar(range(len(SCENARIOS)), means, yerr=stds, capsize=6,
+    fig1, ax = plt.subplots(figsize=(10, 5))
+    bars = ax.bar(range(len(SCENARIOS)), means, yerr=stds, capsize=5,
                   color=colors, edgecolor='white', linewidth=1.5,
                   error_kw={'linewidth': 2, 'color': '#333'})
     ax.set_xticks(range(len(SCENARIOS)))
-    ax.set_xticklabels([f'{n} 個地點' for n in SCENARIOS], fontsize=11)
+    pct_labels = [f'{p}%\n({n}個)' for p, n in zip(KEEP_PERCENTAGES, SCENARIOS)]
+    ax.set_xticklabels(pct_labels, fontsize=9)
     ax.set_ylabel('平均行程時間 (分鐘)', fontsize=12)
     ax.set_title(f'{NUM_TRIALS} 次模擬：平均行程時間與標準差', fontsize=13, fontweight='bold')
     for i, (m, s) in enumerate(zip(means, stds)):
@@ -331,15 +337,16 @@ def make_100trials_charts(all_trials):
     stats_bar_b64 = fig_to_base64(fig1)
 
     # --- 箱形圖 ---
-    fig2, ax = plt.subplots(figsize=(8, 5))
+    fig2, ax = plt.subplots(figsize=(10, 5))
     box_data = [scenario_times[s] for s in SCENARIOS]
-    bp = ax.boxplot(box_data, labels=[f'{s} 個' for s in SCENARIOS],
+    box_labels = [f'{p}%' for p in KEEP_PERCENTAGES]
+    bp = ax.boxplot(box_data, tick_labels=box_labels,
                     patch_artist=True, widths=0.6)
     for patch, color in zip(bp['boxes'], colors):
         patch.set_facecolor(color)
         patch.set_alpha(0.7)
     ax.set_ylabel('行程時間 (分鐘)', fontsize=12)
-    ax.set_xlabel('清運地點數量', fontsize=12)
+    ax.set_xlabel('保留清運地點百分比', fontsize=12)
     ax.set_title(f'{NUM_TRIALS} 次模擬：行程時間分佈', fontsize=13, fontweight='bold')
     ax.grid(True, alpha=0.3, axis='y')
     boxplot_b64 = fig_to_base64(fig2)
@@ -348,16 +355,17 @@ def make_100trials_charts(all_trials):
     baseline = means[0]  # 50 個地點 = 基準
     savings_pct = [(baseline - m) / baseline * 100 for m in means]
 
-    fig3, ax = plt.subplots(figsize=(8, 5))
-    ax.plot(SCENARIOS, savings_pct, 'o-', color='#27ae60', linewidth=2.5, markersize=10,
+    fig3, ax = plt.subplots(figsize=(10, 5))
+    ax.plot(KEEP_PERCENTAGES, savings_pct, 'o-', color='#27ae60', linewidth=2.5, markersize=10,
             markerfacecolor='#27ae60', markeredgecolor='white', markeredgewidth=2)
-    ax.set_xlabel('清運地點數量', fontsize=12)
+    ax.set_xlabel('保留清運地點百分比 (%)', fontsize=12)
     ax.set_ylabel('節省時間百分比 (%)', fontsize=12)
-    ax.set_title('相較全部清運 (50個地點) 的時間節省比例', fontsize=13, fontweight='bold')
-    ax.set_xticks(SCENARIOS)
+    ax.set_title(f'相較全部清運 ({SAMPLE_SIZE}個地點) 的時間節省比例', fontsize=13, fontweight='bold')
+    ax.set_xticks(KEEP_PERCENTAGES)
+    ax.invert_xaxis()  # 100% 在左, 10% 在右
     ax.grid(True, alpha=0.3)
-    for n, s in zip(SCENARIOS, savings_pct):
-        ax.annotate(f'{s:.1f}%', (n, s), textcoords="offset points",
+    for pct, s in zip(KEEP_PERCENTAGES, savings_pct):
+        ax.annotate(f'{s:.1f}%', (pct, s), textcoords="offset points",
                     xytext=(0, 12), ha='center', fontsize=10, fontweight='bold')
     savings_b64 = fig_to_base64(fig3)
 
@@ -391,22 +399,22 @@ def generate_html_report(first_trial, all_trials, all_points):
     base_dist = dist_means[0]
 
     savings_table_rows = ""
-    for i, s in enumerate(SCENARIOS):
+    for i, (s, keep_pct) in enumerate(zip(SCENARIOS, KEEP_PERCENTAGES)):
         saved_time = base_time - means[i]
         saved_dist = base_dist - dist_means[i]
         saved_fuel = saved_dist / FUEL_EFFICIENCY
         saved_cost_daily = saved_fuel * DIESEL_PRICE
         saved_cost_yearly = saved_cost_daily * WORK_DAYS_PER_YEAR
-        pct = (saved_time / base_time * 100) if base_time > 0 else 0
+        time_pct = (saved_time / base_time * 100) if base_time > 0 else 0
         skipped = SAMPLE_SIZE - s
 
         savings_table_rows += f"""
         <tr>
-            <td>{s}</td>
-            <td>{skipped} ({skipped/SAMPLE_SIZE*100:.0f}%)</td>
+            <td>{keep_pct}% ({s}個)</td>
+            <td>{100 - keep_pct}% ({skipped}個)</td>
             <td>{means[i]:.1f} ± {stds[i]:.1f}</td>
             <td>{dist_means[i]:.1f} ± {dist_stds[i]:.1f}</td>
-            <td>{saved_time:.1f} ({pct:.1f}%)</td>
+            <td>{saved_time:.1f} ({time_pct:.1f}%)</td>
             <td>{saved_dist:.1f}</td>
             <td>{saved_fuel:.1f}</td>
             <td>NT$ {saved_cost_daily:.0f}</td>
@@ -415,7 +423,7 @@ def generate_html_report(first_trial, all_trials, all_points):
 
     # 第一次模擬詳細路段表格
     detail_sections = ""
-    for r in first_trial:
+    for r, keep_pct in zip(first_trial, KEEP_PERCENTAGES):
         n = r['num_locations']
         skipped = SAMPLE_SIZE - n
 
@@ -439,7 +447,7 @@ def generate_html_report(first_trial, all_trials, all_points):
 
         detail_sections += f"""
         <div class="scenario-detail">
-            <h4>情境：清運 {n} 個地點（略過 {skipped} 個）</h4>
+            <h4>情境：保留 {keep_pct}% — 清運 {n} 個地點（略過 {skipped} 個, {100-keep_pct}%）</h4>
             <div class="summary-box">
                 <span>總時間: <strong>{r['total_time_minutes']:.1f} 分鐘</strong></span>
                 <span>總距離: <strong>{r['total_distance_km']:.1f} km</strong></span>
@@ -467,11 +475,11 @@ def generate_html_report(first_trial, all_trials, all_points):
 
     # 100 次統計表
     stats_rows = ""
-    for i, s in enumerate(SCENARIOS):
+    for i, (s, keep_pct) in enumerate(zip(SCENARIOS, KEEP_PERCENTAGES)):
         times_arr = scenario_times[s]
         stats_rows += f"""
         <tr>
-            <td>{s}</td>
+            <td>{keep_pct}% ({s}個)</td>
             <td>{means[i]:.1f}</td>
             <td>{stds[i]:.1f}</td>
             <td>{min(times_arr):.1f}</td>
@@ -705,9 +713,9 @@ def generate_html_report(first_trial, all_trials, all_points):
     <p>每次模擬的流程如下：</p>
     <ol>
         <li>從 {TARGET_LOCATIONS} 個回收點中<strong>隨機抽取 {SAMPLE_SIZE} 個</strong>作為當日需要清運的範圍。</li>
-        <li>模擬<strong>全部清運</strong>（{SAMPLE_SIZE} 個地點），計算最佳路徑的總時間與距離。</li>
-        <li>模擬感測器回報後，隨機略過 {REMOVE_STEP} 個地點（剩 {SAMPLE_SIZE - REMOVE_STEP} 個），重新計算路徑。</li>
-        <li>依序遞減至 {SCENARIOS[-1]} 個地點，比較各情境的行程時間與距離。</li>
+        <li>模擬<strong>全部清運</strong>（{SAMPLE_SIZE} 個地點, 100%），計算最佳路徑的總時間與距離。</li>
+        <li>模擬感測器回報後，依序保留 90%、80%、…、10% 的地點，重新計算路徑。</li>
+        <li>共產生 {len(SCENARIOS)} 種情境（100% ~ 10%），比較各情境的行程時間與距離。</li>
     </ol>
     <p>
         為確保統計可信度，上述流程<strong>重複 {NUM_TRIALS} 次</strong>（每次使用不同的隨機種子），
@@ -757,7 +765,7 @@ def generate_html_report(first_trial, all_trials, all_points):
     <table>
         <thead>
             <tr>
-                <th>清運地點數</th>
+                <th>保留比例 (地點數)</th>
                 <th>平均時間 (分鐘)</th>
                 <th>標準差 (分鐘)</th>
                 <th>最小值</th>
@@ -785,8 +793,8 @@ def generate_html_report(first_trial, all_trials, all_points):
     <table>
         <thead>
             <tr>
-                <th>清運地點</th>
-                <th>略過地點</th>
+                <th>保留比例 (地點數)</th>
+                <th>略過比例 (地點數)</th>
                 <th>平均時間 (分鐘)</th>
                 <th>平均距離 (km)</th>
                 <th>節省時間 (分鐘)</th>
@@ -806,13 +814,13 @@ def generate_html_report(first_trial, all_trials, all_points):
     <div class="conclusion-box">
         <p>本研究透過 {NUM_TRIALS} 次蒙地卡羅模擬，以雲林縣麥寮鄉為場域，分析智慧回收筒感測器的導入效益。主要發現如下：</p>
         <ul>
-            <li>若感測器能使清運車<strong>略過 20%（10 個）</strong>的回收點，
+            <li>若感測器能使清運車<strong>略過 10%</strong>的回收點（保留 90%, {SCENARIOS[1]} 個），
                 平均可節省 <strong>{base_time - means[1]:.1f} 分鐘</strong>
                 （約 {(base_time - means[1]) / base_time * 100:.1f}%）的行程時間。</li>
-            <li>若能略過 <strong>60%（30 個）</strong>的回收點，
-                平均可節省 <strong>{base_time - means[3]:.1f} 分鐘</strong>
-                （約 {(base_time - means[3]) / base_time * 100:.1f}%），
-                每年約可節省 <strong>NT$ {(base_dist - dist_means[3]) / FUEL_EFFICIENCY * DIESEL_PRICE * WORK_DAYS_PER_YEAR:,.0f}</strong> 油料費用。</li>
+            <li>若能略過 <strong>50%</strong>的回收點（保留 50%, {SCENARIOS[5]} 個），
+                平均可節省 <strong>{base_time - means[5]:.1f} 分鐘</strong>
+                （約 {(base_time - means[5]) / base_time * 100:.1f}%），
+                每年約可節省 <strong>NT$ {(base_dist - dist_means[5]) / FUEL_EFFICIENCY * DIESEL_PRICE * WORK_DAYS_PER_YEAR:,.0f}</strong> 油料費用。</li>
             <li>從折線圖可觀察到，略過地點數量與節省時間之間呈<strong>近似線性但略有遞減</strong>趨勢，
                 顯示前幾個被略過的地點所帶來的邊際效益較大。</li>
         </ul>

@@ -22,7 +22,7 @@ START_LNG = 120.2522
 # 研究參數
 TARGET_LOCATIONS = 100   # 目標取得地點數
 SAMPLE_SIZE = 50         # 初始抽樣數
-REMOVE_STEP = 10         # 每次移除地點數
+KEEP_PERCENTAGES = list(range(100, 0, -10))  # [100, 90, 80, ..., 10] 保留百分比
 
 # OSRM 免費伺服器
 OSRM_BASE_URL = "http://router.project-osrm.org"

@@ -15,7 +15,7 @@ import json
 import time
 from datetime import datetime
 from config import (DB_PATH, START_LOCATION, START_LAT, START_LNG,
-                    SAMPLE_SIZE, REMOVE_STEP, OSRM_BASE_URL)
+                    SAMPLE_SIZE, KEEP_PERCENTAGES, OSRM_BASE_URL)
 
 # 支援中文字型
 matplotlib.rcParams['font.sans-serif'] = [
@@ -186,7 +186,7 @@ def run_survey(seed=42):
 
     # 執行各情境
     current_indices = list(range(1, len(all_points)))  # index 1~50
-    waypoint_counts = list(range(SAMPLE_SIZE, 0, -REMOVE_STEP))  # [50, 40, 30, 20, 10]
+    waypoint_counts = [int(SAMPLE_SIZE * p / 100) for p in KEEP_PERCENTAGES]  # 百分比情境
 
     results = []
 
