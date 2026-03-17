@@ -260,23 +260,24 @@ def make_first_trial_charts(first_trial):
     bar_b64 = fig_to_base64(fig1)
 
     # --- 折線圖 (時間+距離雙軸) ---
-    fig2, ax1 = plt.subplots(figsize=(8, 5))
-    ax1.plot(nums, times, 'o-', color='#e74c3c', linewidth=2.5, markersize=10,
+    fig2, ax1 = plt.subplots(figsize=(10, 5))
+    ax1.plot(KEEP_PERCENTAGES, times, 'o-', color='#e74c3c', linewidth=2.5, markersize=10,
              markerfacecolor='#e74c3c', markeredgecolor='white', markeredgewidth=2, label='行程時間')
-    ax1.set_xlabel('清運地點數量', fontsize=12)
+    ax1.set_xlabel('保留清運地點百分比 (%)', fontsize=12)
     ax1.set_ylabel('總行程時間 (分鐘)', fontsize=12, color='#e74c3c')
-    ax1.set_xticks(nums)
+    ax1.set_xticks(KEEP_PERCENTAGES)
+    ax1.invert_xaxis()  # 100% 在左, 10% 在右
     ax1.grid(True, alpha=0.3)
 
     ax2 = ax1.twinx()
-    ax2.plot(nums, dists, 's--', color='#3498db', linewidth=2, markersize=8,
+    ax2.plot(KEEP_PERCENTAGES, dists, 's--', color='#3498db', linewidth=2, markersize=8,
              markerfacecolor='#3498db', markeredgecolor='white', markeredgewidth=2, label='行駛距離')
     ax2.set_ylabel('總行駛距離 (km)', fontsize=12, color='#3498db')
 
     lines1, labels1 = ax1.get_legend_handles_labels()
     lines2, labels2 = ax2.get_legend_handles_labels()
     ax1.legend(lines1 + lines2, labels1 + labels2, loc='upper left', fontsize=10)
-    fig2.suptitle('地點數量與行程時間/距離關係', fontsize=13, fontweight='bold')
+    fig2.suptitle('保留比例與行程時間/距離關係', fontsize=13, fontweight='bold')
     line_b64 = fig_to_base64(fig2)
 
     return bar_b64, line_b64
